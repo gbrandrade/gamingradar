@@ -1,5 +1,7 @@
 import http from 'node:http';
-import { getGameBySlug, getTopDeals, searchGamesByTitle } from '../services/radarService';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { getActiveStores, getGameBySlug, getTopDeals, searchGamesByTitle, SortOption } from '../services/radarService';
 
 function sendJson(
   res: http.ServerResponse,
@@ -15,13 +17,42 @@ function sendJson(
   res.end(JSON.stringify(payload));
 }
 
+const STATIC_TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+};
+
+async function serveStatic(res: http.ServerResponse, fileName: string): Promise<void> {
+  const filePath = path.join(process.cwd(), 'web', fileName);
+  const ext = path.extname(fileName);
+  const content = await fs.readFile(filePath);
+  res.writeHead(200, {
+    'Content-Type': STATIC_TYPES[ext] || 'application/octet-stream',
+    'Cache-Control': 'public, max-age=60',
+  });
+  res.end(content);
+}
+
 export function createApiServer(): http.Server {
   return http.createServer(async (req, res) => {
     const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
 
     try {
+      if (req.method === 'GET' && url.pathname === '/') {
+        return await serveStatic(res, 'index.html');
+      }
+      if (req.method === 'GET' && (url.pathname === '/styles.css' || url.pathname === '/app.js')) {
+        return await serveStatic(res, url.pathname.slice(1));
+      }
+
       if (req.method === 'GET' && url.pathname === '/health') {
         return sendJson(res, 200, { status: 'ok', timestamp: new Date().toISOString() });
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/stores') {
+        const stores = await getActiveStores();
+        return sendJson(res, 200, { data: stores }, 'public, max-age=300');
       }
 
       if (req.method === 'GET' && url.pathname === '/api/deals') {
@@ -29,8 +60,9 @@ export function createApiServer(): http.Server {
         const minDiscount = Number(url.searchParams.get('minDiscount')) || 0;
         const storeIdParam = url.searchParams.get('storeId');
         const storeId = storeIdParam ? Number(storeIdParam) : undefined;
+        const sortBy = (url.searchParams.get('sortBy') as SortOption) || 'relevance';
 
-        const deals = await getTopDeals(limit, minDiscount, storeId);
+        const deals = await getTopDeals(limit, minDiscount, storeId, sortBy);
         // Cache HTTP de 30s + stale-while-revalidate de 60s para suportar picos
         return sendJson(
           res,

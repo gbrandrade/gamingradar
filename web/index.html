@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gaming Radar — Monitor de Preços</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <span class="pulse-dot"></span>
+        <h1>GAMING RADAR</h1>
+      </div>
+      <div class="status" id="statusText">Carregando...</div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="controls">
+      <input
+        type="search"
+        id="searchInput"
+        placeholder="Buscar jogo (ex: Hollow Knight, Witcher)..."
+        autocomplete="off"
+      />
+      <div class="filters">
+        <select id="storeSelect" class="select-input">
+          <option value="">Todas as lojas</option>
+        </select>
+        <select id="sortSelect" class="select-input">
+          <option value="relevance" selected>Mais relevantes</option>
+          <option value="discount">Maior desconto</option>
+          <option value="price">Menor preço</option>
+        </select>
+        <button class="filter-btn active" data-discount="0">Todas</button>
+        <button class="filter-btn" data-discount="50">50%+</button>
+        <button class="filter-btn" data-discount="75">75%+</button>
+        <button class="filter-btn" data-discount="90">90%+</button>
+      </div>
+    </section>
+
+    <section class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Jogo</th>
+            <th>Loja</th>
+            <th class="num">Normal</th>
+            <th class="num">Atual</th>
+            <th class="num">Desconto</th>
+            <th class="num">Ação</th>
+          </tr>
+        </thead>
+        <tbody id="dealsBody">
+          <tr><td colspan="6" class="empty">Carregando ofertas...</td></tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+
+  <dialog id="gameModal" class="modal">
+    <div class="modal-header">
+      <h2 id="modalTitle">Detalhes do Jogo</h2>
+      <button id="closeModal" class="close-btn">&times;</button>
+    </div>
+    <div id="modalBody" class="modal-body"></div>
+  </dialog>
+
+  <script src="/app.js"></script>
+</body>
+</html>

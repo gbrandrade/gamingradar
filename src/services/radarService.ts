@@ -33,12 +33,24 @@ export interface GameDetails {
   history: PriceHistoryPoint[];
 }
 
+export type SortOption = 'relevance' | 'discount' | 'price';
+
+export async function getActiveStores(): Promise<{ id: number; name: string }[]> {
+  return cache.getOrSet('stores:active', 300, async () => {
+    const res = await pool.query<{ id: number; name: string }>(
+      `SELECT id, name FROM stores WHERE is_active = TRUE ORDER BY name ASC`
+    );
+    return res.rows;
+  });
+}
+
 export async function getTopDeals(
   limit = 50,
   minDiscount = 0,
-  storeId?: number
+  storeId?: number,
+  sortBy: SortOption = 'relevance'
 ): Promise<DealItem[]> {
-  const cacheKey = `deals:${limit}:${minDiscount}:${storeId ?? 'all'}`;
+  const cacheKey = `deals:${limit}:${minDiscount}:${storeId ?? 'all'}:${sortBy}`;
 
   return cache.getOrSet(cacheKey, 30, async () => {
     const params: unknown[] = [minDiscount, limit];
@@ -47,6 +59,13 @@ export async function getTopDeals(
     if (storeId) {
       params.push(storeId);
       storeFilter = `AND cp.store_id = $${params.length}`;
+    }
+
+    let orderBy = 'ORDER BY (cp.discount_percent * LOG(GREATEST(cp.normal_price_cents, 100))) DESC, cp.price_cents ASC';
+    if (sortBy === 'discount') {
+      orderBy = 'ORDER BY cp.discount_percent DESC, cp.price_cents ASC';
+    } else if (sortBy === 'price') {
+      orderBy = 'ORDER BY cp.price_cents ASC, cp.discount_percent DESC';
     }
 
     const query = `
@@ -67,7 +86,7 @@ export async function getTopDeals(
       JOIN stores s ON s.id = cp.store_id
       WHERE cp.discount_percent >= $1
       ${storeFilter}
-      ORDER BY cp.discount_percent DESC, cp.price_cents ASC
+      ${orderBy}
       LIMIT $2
     `;
 
@@ -175,17 +194,31 @@ export async function searchGamesByTitle(query: string) {
       return { source: 'database', results: localRes.rows };
     }
 
-    const { searchGamesExternal } = await import('../clients/cheapshark');
+    const { searchGamesExternal, fetchGameDetailsExternal } = await import('../clients/cheapshark');
     const external = await searchGamesExternal(cleanQuery);
+
+    if (external.length === 0) {
+      return { source: 'cheapshark', results: [] };
+    }
+
+    const [details, stores] = await Promise.all([
+      fetchGameDetailsExternal(external[0].gameID),
+      getActiveStores(),
+    ]);
+
+    const storeMap = new Map(stores.map((s) => [s.id, s.name]));
 
     return {
       source: 'cheapshark',
-      results: external.map((g) => ({
-        title: g.external,
-        thumbUrl: g.thumb,
-        priceCents: Math.round(parseFloat(g.cheapest) * 100),
-        dealUrl: `https://www.cheapshark.com/redirect?dealID=${g.cheapestDealID}`,
-        steamAppId: g.steamAppID ? Number(g.steamAppID) : null,
+      results: details.deals.map((d) => ({
+        title: details.info.title,
+        thumbUrl: details.info.thumb,
+        storeId: Number(d.storeID),
+        storeName: storeMap.get(Number(d.storeID)) || `Store #${d.storeID}`,
+        priceCents: Math.round(parseFloat(d.price) * 100),
+        normalPriceCents: Math.round(parseFloat(d.retailPrice) * 100),
+        discountPercent: Math.round(parseFloat(d.savings)),
+        dealUrl: `https://www.cheapshark.com/redirect?dealID=${d.dealID}`,
       })),
     };
   });

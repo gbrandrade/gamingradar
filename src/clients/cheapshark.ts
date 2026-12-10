@@ -114,3 +114,32 @@ export async function searchGamesExternal(query: string): Promise<CheapSharkGame
 
   return (await response.json()) as CheapSharkGameSearch[];
 }
+
+export interface CheapSharkGameDetail {
+  info: {
+    title: string;
+    steamAppID: string | null;
+    thumb: string;
+  };
+  deals: {
+    storeID: string;
+    dealID: string;
+    price: string;
+    retailPrice: string;
+    savings: string;
+  }[];
+}
+
+export async function fetchGameDetailsExternal(gameId: string): Promise<CheapSharkGameDetail> {
+  const url = `${CHEAPSHARK_BASE_URL}/games?id=${encodeURIComponent(gameId)}`;
+  const response = await fetch(url, {
+    signal: AbortSignal.timeout(8000),
+    headers: HEADERS,
+  });
+
+  if (!response.ok) {
+    throw new Error(`CheapShark /games?id=${gameId} retornou status ${response.status}`);
+  }
+
+  return (await response.json()) as CheapSharkGameDetail;
+}
