@@ -201,16 +201,16 @@ export async function searchGamesByTitle(query: string) {
       return { source: 'cheapshark', results: [] };
     }
 
-    const [details, stores] = await Promise.all([
-      fetchGameDetailsExternal(external[0].gameID),
+    const topMatches = external.slice(0, 4);
+    const [detailsList, stores] = await Promise.all([
+      Promise.all(topMatches.map((m) => fetchGameDetailsExternal(m.gameID))),
       getActiveStores(),
     ]);
 
     const storeMap = new Map(stores.map((s) => [s.id, s.name]));
 
-    return {
-      source: 'cheapshark',
-      results: details.deals.map((d) => ({
+    const results = detailsList.flatMap((details) =>
+      details.deals.map((d) => ({
         title: details.info.title,
         thumbUrl: details.info.thumb,
         storeId: Number(d.storeID),
@@ -219,7 +219,12 @@ export async function searchGamesByTitle(query: string) {
         normalPriceCents: Math.round(parseFloat(d.retailPrice) * 100),
         discountPercent: Math.round(parseFloat(d.savings)),
         dealUrl: `https://www.cheapshark.com/redirect?dealID=${d.dealID}`,
-      })),
+      }))
+    );
+
+    return {
+      source: 'cheapshark',
+      results,
     };
   });
 }
