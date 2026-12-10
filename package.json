@@ -1,0 +1,21 @@
+{
+  "name": "gamingradar",
+  "version": "0.1.0",
+  "description": "Radar de Preços e Métricas de Jogos em Tempo Real",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc",
+    "dev:worker": "tsx src/workers/priceWorker.ts",
+    "dev:api": "tsx watch src/main.ts"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "pg": "^8.13.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/pg": "^8.11.10",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0"
+  }
+}
