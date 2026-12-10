@@ -1,18 +1,30 @@
-const dealsBody = document.getElementById('dealsBody');
+const dealsList = document.getElementById('dealsList');
 const statusText = document.getElementById('statusText');
 const searchInput = document.getElementById('searchInput');
-const filterBtns = document.querySelectorAll('.filter-btn');
+const storePills = document.querySelectorAll('.pill');
+const discountPills = document.querySelectorAll('.d-pill');
 const storeSelect = document.getElementById('storeSelect');
 const sortSelect = document.getElementById('sortSelect');
-const gameModal = document.getElementById('gameModal');
-const modalTitle = document.getElementById('modalTitle');
-const modalBody = document.getElementById('modalBody');
-const closeModal = document.getElementById('closeModal');
+const themeToggle = document.getElementById('themeToggle');
+const detailTitle = document.getElementById('detailTitle');
+const detailSubtitle = document.getElementById('detailSubtitle');
+const detailBody = document.getElementById('detailBody');
 
 let currentDiscount = 0;
 let currentStoreId = '';
 let currentSort = 'relevance';
 let searchTimeout = null;
+
+// Tema Claro / Escuro persistente
+const savedTheme = localStorage.getItem('gr_theme') || 'light';
+document.documentElement.setAttribute('data-theme', savedTheme);
+
+themeToggle.addEventListener('click', () => {
+  const current = document.documentElement.getAttribute('data-theme');
+  const next = current === 'light' ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', next);
+  localStorage.setItem('gr_theme', next);
+});
 
 function formatPrice(cents) {
   if (cents === 0) return 'GRÁTIS';
@@ -21,43 +33,40 @@ function formatPrice(cents) {
 
 function renderRows(items) {
   if (!items || items.length === 0) {
-    dealsBody.innerHTML = '<tr><td colspan="6" class="empty">Nenhuma oferta encontrada.</td></tr>';
+    dealsList.innerHTML = '<div class="empty-state">Nenhuma oferta encontrada.</div>';
     return;
   }
 
-  dealsBody.innerHTML = items
+  dealsList.innerHTML = items
     .map((item) => {
-      const hasSlug = Boolean(item.slug);
-      const titleHtml = hasSlug
-        ? `<a class="game-link" data-slug="${item.slug}">${item.title}</a>`
-        : `<span>${item.title}</span>`;
-
-      const normalHtml = item.normalPriceCents ? formatPrice(item.normalPriceCents) : '—';
+      const normalHtml = item.normalPriceCents ? `<span class="price-old">${formatPrice(item.normalPriceCents)}</span>` : '';
       const discountHtml =
-        item.discountPercent !== undefined ? `<span class="badge">-${item.discountPercent}%</span>` : '—';
+        item.discountPercent !== undefined ? `<span class="badge">-${item.discountPercent}%</span>` : '';
 
       return `
-        <tr>
-          <td>
-            <div class="game-cell">
-              <img class="game-thumb" src="${item.thumbUrl || ''}" alt="" loading="lazy" />
-              ${titleHtml}
+        <div class="deal-row">
+          <div class="deal-main">
+            <img class="deal-thumb" src="${item.thumbUrl || ''}" alt="" loading="lazy" />
+            <div class="deal-info">
+              <div class="deal-title" data-slug="${item.slug || ''}">${item.title}</div>
+              <div class="deal-store">${item.storeName || 'PC Store'}</div>
             </div>
-          </td>
-          <td>${item.storeName || 'CheapShark'}</td>
-          <td class="num strike">${normalHtml}</td>
-          <td class="num price-now">${formatPrice(item.priceCents)}</td>
-          <td class="num">${discountHtml}</td>
-          <td class="num">
-            <a class="buy-link" href="${item.dealUrl}" target="_blank" rel="noopener">Abrir</a>
-          </td>
-        </tr>
+          </div>
+          <div class="deal-prices">
+            ${normalHtml}
+            <span class="price-now">${formatPrice(item.priceCents)}</span>
+            ${discountHtml}
+          </div>
+          <a class="open-btn" href="${item.dealUrl}" target="_blank" rel="noopener">Abrir</a>
+        </div>
       `;
     })
     .join('');
 
-  document.querySelectorAll('.game-link').forEach((el) => {
-    el.addEventListener('click', () => openGameModal(el.dataset.slug));
+  document.querySelectorAll('.deal-title').forEach((el) => {
+    if (el.dataset.slug) {
+      el.addEventListener('click', () => loadGameDetails(el.dataset.slug));
+    }
   });
 }
 
@@ -89,7 +98,7 @@ async function loadDeals() {
     const res = await fetch(`/api/deals?${params.toString()}`);
     const json = await res.json();
     renderRows(json.data);
-    statusText.textContent = `${json.count} ofertas • Cache 30s`;
+    statusText.textContent = `${json.count} ofertas ativas • Cache 30s`;
   } catch (err) {
     statusText.textContent = 'Erro ao carregar';
   }
@@ -108,14 +117,14 @@ async function runSearch(query) {
 }
 
 function buildHistorySvg(history) {
-  if (!history || history.length === 0) return '<p>Sem histórico registrado ainda.</p>';
+  if (!history || history.length === 0) return '<p class="detail-subtitle">Sem histórico registrado ainda.</p>';
 
   const points = [...history].reverse();
   const prices = points.map((p) => p.priceCents);
   const min = Math.min(...prices);
   const max = Math.max(...prices, min + 1);
-  const width = 560;
-  const height = 120;
+  const width = 300;
+  const height = 110;
 
   const coords = points.map((p, idx) => {
     const x = points.length === 1 ? width / 2 : (idx / (points.length - 1)) * (width - 20) + 10;
@@ -125,42 +134,74 @@ function buildHistorySvg(history) {
 
   return `
     <svg class="history-svg" viewBox="0 0 ${width} ${height}">
-      <polyline fill="none" stroke="#00e599" stroke-width="2" points="${coords.join(' ')}" />
+      <polyline fill="none" stroke="var(--accent)" stroke-width="2" points="${coords.join(' ')}" />
     </svg>
-    <p style="color: var(--muted); font-size: 12px; margin-top: 6px;">
-      Menor: ${formatPrice(min)} • Maior: ${formatPrice(max)} (${points.length} registros)
+    <p class="detail-subtitle" style="margin-top: 8px;">
+      Menor: ${formatPrice(min)} &bull; Maior: ${formatPrice(max)} (${points.length} registros)
     </p>
   `;
 }
 
-async function openGameModal(slug) {
-  modalTitle.textContent = 'Carregando...';
-  modalBody.innerHTML = '';
-  gameModal.showModal();
+async function loadGameDetails(slug) {
+  detailTitle.textContent = 'Carregando...';
+  detailSubtitle.textContent = '';
+  detailBody.innerHTML = '';
 
   const res = await fetch(`/api/games/${encodeURIComponent(slug)}`);
   const { data } = await res.json();
 
-  modalTitle.textContent = data.title;
+  detailTitle.textContent = data.title;
+  detailSubtitle.textContent = `${data.currentPrices.length} loja(s) monitorada(s)`;
+
   const storesHtml = data.currentPrices
-    .map((p) => `<div>${p.storeName}: <strong class="price-now">${formatPrice(p.priceCents)}</strong> (-${p.discountPercent}%)</div>`)
+    .map(
+      (p) => `
+      <div class="store-price-item">
+        <span>${p.storeName}</span>
+        <strong>${formatPrice(p.priceCents)} (-${p.discountPercent}%)</strong>
+      </div>`
+    )
     .join('');
 
-  modalBody.innerHTML = `
-    <div style="margin-bottom: 12px;">${storesHtml}</div>
-    <strong>Histórico de Preços</strong>
+  detailBody.innerHTML = `
+    <div style="margin-bottom: 16px;">${storesHtml}</div>
+    <strong style="font-size: 12px; text-transform: uppercase; color: var(--muted);">Tendência de Preço</strong>
     ${buildHistorySvg(data.history)}
   `;
 }
 
-filterBtns.forEach((btn) => {
+storePills.forEach((btn) => {
   btn.addEventListener('click', () => {
-    filterBtns.forEach((b) => b.classList.remove('active'));
+    storePills.forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentStoreId = btn.dataset.store;
+    storeSelect.value = currentStoreId;
+    searchInput.value = '';
+    loadDeals();
+  });
+});
+
+discountPills.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    discountPills.forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
     currentDiscount = Number(btn.dataset.discount);
     searchInput.value = '';
     loadDeals();
   });
+});
+
+storeSelect.addEventListener('change', (e) => {
+  currentStoreId = e.target.value;
+  storePills.forEach((b) => b.classList.toggle('active', b.dataset.store === currentStoreId));
+  searchInput.value = '';
+  loadDeals();
+});
+
+sortSelect.addEventListener('change', (e) => {
+  currentSort = e.target.value;
+  searchInput.value = '';
+  loadDeals();
 });
 
 searchInput.addEventListener('input', (e) => {
@@ -174,18 +215,5 @@ searchInput.addEventListener('input', (e) => {
   searchTimeout = setTimeout(() => runSearch(q), 350);
 });
 
-storeSelect.addEventListener('change', (e) => {
-  currentStoreId = e.target.value;
-  searchInput.value = '';
-  loadDeals();
-});
-
-sortSelect.addEventListener('change', (e) => {
-  currentSort = e.target.value;
-  searchInput.value = '';
-  loadDeals();
-});
-
-closeModal.addEventListener('click', () => gameModal.close());
 loadStores();
 loadDeals();
