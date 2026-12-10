@@ -5,6 +5,7 @@ const storePills = document.querySelectorAll('.pill');
 const discountPills = document.querySelectorAll('.d-pill');
 const storeSelect = document.getElementById('storeSelect');
 const sortSelect = document.getElementById('sortSelect');
+const currencySelect = document.getElementById('currencySelect');
 const themeToggle = document.getElementById('themeToggle');
 const detailTitle = document.getElementById('detailTitle');
 const detailSubtitle = document.getElementById('detailSubtitle');
@@ -13,7 +14,12 @@ const detailBody = document.getElementById('detailBody');
 let currentDiscount = 0;
 let currentStoreId = '';
 let currentSort = 'relevance';
+let currentCurrency = localStorage.getItem('gr_currency') || 'BRL';
+let lastDeals = [];
 let searchTimeout = null;
+
+const USD_TO_BRL = 5.8;
+currencySelect.value = currentCurrency;
 
 // Tema Claro / Escuro persistente
 const savedTheme = localStorage.getItem('gr_theme') || 'light';
@@ -28,7 +34,11 @@ themeToggle.addEventListener('click', () => {
 
 function formatPrice(cents) {
   if (cents === 0) return 'GRÁTIS';
-  return `$${(cents / 100).toFixed(2)}`;
+  const usd = cents / 100;
+  if (currentCurrency === 'BRL') {
+    return `R$ ${(usd * USD_TO_BRL).toFixed(2).replace('.', ',')}`;
+  }
+  return `$${usd.toFixed(2)}`;
 }
 
 function renderRows(items) {
@@ -97,8 +107,9 @@ async function loadDeals() {
 
     const res = await fetch(`/api/deals?${params.toString()}`);
     const json = await res.json();
-    renderRows(json.data);
-    statusText.textContent = `${json.count} ofertas ativas • Cache 30s`;
+    lastDeals = json.data;
+    renderRows(lastDeals);
+    statusText.textContent = 'Ofertas ativas';
   } catch (err) {
     statusText.textContent = 'Erro ao carregar';
   }
@@ -109,8 +120,9 @@ async function runSearch(query) {
   try {
     const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
     const json = await res.json();
-    renderRows(json.results);
-    statusText.textContent = `${json.results.length} resultados (${json.source})`;
+    lastDeals = json.results;
+    renderRows(lastDeals);
+    statusText.textContent = 'Ofertas ativas';
   } catch (err) {
     statusText.textContent = 'Erro na busca';
   }
@@ -202,6 +214,12 @@ sortSelect.addEventListener('change', (e) => {
   currentSort = e.target.value;
   searchInput.value = '';
   loadDeals();
+});
+
+currencySelect.addEventListener('change', (e) => {
+  currentCurrency = e.target.value;
+  localStorage.setItem('gr_currency', currentCurrency);
+  renderRows(lastDeals);
 });
 
 searchInput.addEventListener('input', (e) => {

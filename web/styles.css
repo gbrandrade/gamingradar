@@ -37,10 +37,10 @@ body {
 }
 
 .container {
-  max-width: 1200px;
+  max-width: 100%;
   width: 100%;
   margin: 0 auto;
-  padding: 0 20px;
+  padding: 0 28px;
 }
 
 .icon { width: 16px; height: 16px; }
